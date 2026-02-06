@@ -1,8 +1,9 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { Box, Grid, Typography, Skeleton, Button, Chip } from '@mui/material';
-import { useRouter } from 'next/navigation';
+import { Box, Grid, Typography, Skeleton, Button, Chip, Alert, IconButton } from '@mui/material';
+import { useRouter, useSearchParams } from 'next/navigation';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import CloseIcon from '@mui/icons-material/Close';
 import StatusPill from '@/components/common/StatusPill';
 import DealTimeline from '@/components/dashboard/DealTimeline';
 import TasksList from '@/components/dashboard/TasksList';
@@ -11,7 +12,7 @@ import OffersSection from '@/components/dashboard/OffersSection';
 import UpdatesFeed from '@/components/dashboard/UpdatesFeed';
 import { Sale, Task, Offer, SaleUpdate } from '@/types';
 import Link from 'next/link';
-import { use } from 'react';
+import { use, useState, useEffect } from 'react';
 
 // Data Fetchers
 async function fetchSale(id: string): Promise<Sale> {
@@ -40,7 +41,15 @@ async function fetchUpdates(id: string): Promise<SaleUpdate[]> {
 
 export default function SaleDetailPage({ params }: { params: Promise<{ saleId: string }> }) {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { saleId } = use(params);
+    const [showBanner, setShowBanner] = useState(false);
+
+    useEffect(() => {
+        if (searchParams.get('new') === 'true') {
+            setShowBanner(true);
+        }
+    }, [searchParams]);
 
     const { data: sale, isLoading: saleLoading } = useQuery({
         queryKey: ['sale', saleId],
@@ -82,6 +91,19 @@ export default function SaleDetailPage({ params }: { params: Promise<{ saleId: s
 
     return (
         <Box>
+            {showBanner && (
+                <Alert
+                    severity="success"
+                    sx={{ mb: 2 }}
+                    action={
+                        <IconButton aria-label="close" color="inherit" size="small" onClick={() => setShowBanner(false)}>
+                            <CloseIcon fontSize="inherit" />
+                        </IconButton>
+                    }
+                >
+                    Submitted. We’ll review transferability and coordinate with the GP. Typical timeline: 4–10 weeks.
+                </Alert>
+            )}
             {/* Header */}
             <Button
                 startIcon={<ArrowBackIcon />}

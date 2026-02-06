@@ -1,9 +1,9 @@
 import { Box, Typography, TextField, MenuItem, Grid } from '@mui/material';
-import { useFormContext } from 'react-hook-form';
+import { useFormContext, Controller } from 'react-hook-form';
 import { SellIntakeFormData } from '../schema';
 
 export default function StepFundInfo() {
-    const { register, formState: { errors } } = useFormContext<SellIntakeFormData>();
+    const { register, control, formState: { errors } } = useFormContext<SellIntakeFormData>();
 
     return (
         <Box sx={{ maxWidth: 600, mx: 'auto' }}>
@@ -36,21 +36,26 @@ export default function StepFundInfo() {
                     />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6 }}>
-                    <TextField
-                        select
-                        fullWidth
-                        label="Asset Class"
-                        defaultValue=""
-                        {...register('assetClass')}
-                        error={!!errors.assetClass}
-                        helperText={errors.assetClass?.message}
-                    >
-                        <MenuItem value="VC">Venture Capital</MenuItem>
-                        <MenuItem value="PE">Private Equity</MenuItem>
-                        <MenuItem value="RE">Real Estate</MenuItem>
-                        <MenuItem value="CREDIT">Private Credit</MenuItem>
-                        <MenuItem value="OTHER">Other</MenuItem>
-                    </TextField>
+                    <Controller
+                        name="assetClass"
+                        control={control}
+                        render={({ field }) => (
+                            <TextField
+                                {...field}
+                                select
+                                fullWidth
+                                label="Asset Class"
+                                error={!!errors.assetClass}
+                                helperText={errors.assetClass?.message}
+                            >
+                                <MenuItem value="VC">Venture Capital</MenuItem>
+                                <MenuItem value="PE">Private Equity</MenuItem>
+                                <MenuItem value="RE">Real Estate</MenuItem>
+                                <MenuItem value="CREDIT">Private Credit</MenuItem>
+                                <MenuItem value="OTHER">Other</MenuItem>
+                            </TextField>
+                        )}
+                    />
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6 }}>
                     <TextField

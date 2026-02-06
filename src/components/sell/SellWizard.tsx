@@ -1,8 +1,8 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm, FormProvider, SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Box, Stepper, Step, StepLabel, Button, Paper, Container, Typography } from '@mui/material';
+import { Box, Stepper, Step, StepLabel, Button, Paper, Container, Typography, Snackbar, Alert } from '@mui/material';
 import { useRouter } from 'next/navigation';
 import { sellIntakeSchema, SellIntakeFormData, defaultValues } from './schema';
 import StepExpectations from './steps/StepExpectations';
@@ -14,25 +14,50 @@ import StepReview from './steps/StepReview';
 import { useMutation } from '@tanstack/react-query';
 
 const steps = [
-    'Expectations',
-    'Fund Info',
-    'Position',
-    'Documents',
-    'Preferences',
-    'Review',
+    'Transfer basics',
+    'Fund details',
+    'Your position',
+    'Statements & docs',
+    'Sale preferences',
+    'Confirm & submit',
 ];
+
+const DRAFT_KEY = 'lex_sell_draft_v1';
 
 export default function SellWizard() {
     const [activeStep, setActiveStep] = useState(0);
+    const [draftLoaded, setDraftLoaded] = useState(false);
     const router = useRouter();
 
     const methods = useForm<SellIntakeFormData>({
-        resolver: zodResolver(sellIntakeSchema),
+        resolver: zodResolver(sellIntakeSchema as any),
         defaultValues,
-        mode: 'onTouched', // Validate on blur/change to give immediate feedback
+        mode: 'onTouched',
     });
 
-    const { trigger, handleSubmit } = methods;
+    const { trigger, handleSubmit, watch, reset, getValues } = methods;
+
+    // Load draft on mount
+    useEffect(() => {
+        const saved = localStorage.getItem(DRAFT_KEY);
+        if (saved) {
+            try {
+                const parsed = JSON.parse(saved);
+                reset(parsed);
+                setDraftLoaded(true);
+            } catch (e) {
+                console.error("Failed to load draft", e);
+            }
+        }
+    }, [reset]);
+
+    // Save draft on change
+    useEffect(() => {
+        const subscription = watch((value) => {
+            localStorage.setItem(DRAFT_KEY, JSON.stringify(value));
+        });
+        return () => subscription.unsubscribe();
+    }, [watch]);
 
     const createSaleMutation = useMutation({
         mutationFn: async (data: SellIntakeFormData) => {
@@ -45,14 +70,19 @@ export default function SellWizard() {
             return res.json();
         },
         onSuccess: (data) => {
+            localStorage.removeItem(DRAFT_KEY); // Clear draft on success
             router.push(`/dashboard/sales/${data.id}?new=true`);
         }
     });
 
+    const onError = (errors: any) => {
+        console.error("Form submission errors:", errors);
+        alert("Please check for missing information in previous steps.");
+    }
+
     const handleNext = async () => {
         let isValid = false;
 
-        // Validate current step fields before proceeding
         switch (activeStep) {
             case 0:
                 isValid = await trigger('expectationsConfirmed');
@@ -61,7 +91,7 @@ export default function SellWizard() {
                 isValid = await trigger(['fundName', 'gpName', 'assetClass', 'vintageYear']);
                 break;
             case 2:
-                // Optional fields, but run validation if they have values (handled by schema)
+                // Optional fields, but run validation if they have values
                 isValid = await trigger(['commitmentAmount', 'paidInCapital', 'unfundedCommitment', 'lastReportedNav', 'lastStatementDate']);
                 break;
             case 3:
@@ -69,7 +99,18 @@ export default function SellWizard() {
                 isValid = true;
                 break;
             case 4:
-                isValid = await trigger(['sellPreference', 'sellSize', 'partialSellAmount', 'pricePreferenceType', 'customPriceTarget']);
+                // Dynamic validation
+                const { sellSize, pricePreferenceType } = getValues();
+                const fieldsToValidate: (keyof SellIntakeFormData)[] = ['sellPreference', 'sellSize', 'pricePreferenceType'];
+
+                if (sellSize === 'PARTIAL') {
+                    fieldsToValidate.push('partialSellAmount');
+                }
+                if (pricePreferenceType === 'CUSTOM') {
+                    fieldsToValidate.push('customPriceTarget');
+                }
+
+                isValid = await trigger(fieldsToValidate);
                 break;
             case 5:
                 // Final review
@@ -81,7 +122,7 @@ export default function SellWizard() {
 
         if (isValid) {
             if (activeStep === steps.length - 1) {
-                await handleSubmit(onSubmit)();
+                await handleSubmit(onSubmit, onError)();
             } else {
                 setActiveStep((prev) => prev + 1);
             }
@@ -92,8 +133,17 @@ export default function SellWizard() {
         setActiveStep((prev) => prev - 1);
     };
 
+    const handleSaveAndExit = () => {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(getValues()));
+        router.push('/');
+    };
+
     const onSubmit: SubmitHandler<SellIntakeFormData> = async (data) => {
-        createSaleMutation.mutate(data);
+        try {
+            createSaleMutation.mutate(data);
+        } catch (error) {
+            console.error("Mutation failed", error);
+        }
     };
 
     function getStepContent(step: number) {
@@ -117,6 +167,19 @@ export default function SellWizard() {
 
     return (
         <Container maxWidth="md" sx={{ py: 6 }}>
+            {draftLoaded && (
+                <Snackbar
+                    open={draftLoaded}
+                    autoHideDuration={4000}
+                    onClose={() => setDraftLoaded(false)}
+                    anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+                >
+                    <Alert severity="info" onClose={() => setDraftLoaded(false)} sx={{ width: '100%' }}>
+                        Draft restored from previous session
+                    </Alert>
+                </Snackbar>
+            )}
+
             <Paper sx={{ p: { xs: 2, md: 4 } }}>
                 <Box sx={{ mb: 4 }}>
                     <Typography variant="h4" gutterBottom align="center" sx={{ mb: 3 }}>
@@ -144,7 +207,7 @@ export default function SellWizard() {
                                 Back
                             </Button>
                             <Box>
-                                <Button onClick={() => router.push('/')} sx={{ mr: 2 }}>
+                                <Button onClick={handleSaveAndExit} sx={{ mr: 2 }}>
                                     Save & Exit
                                 </Button>
                                 <Button
